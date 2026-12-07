@@ -1,2 +1,41 @@
-name: 'netlify-plugin-qawolf'
-inputs: []
+name: netlify-plugin-qawolf
+inputs:
+  - name: workspaceId
+    description: QA Wolf workspace ID. Overrides QAWOLF_WORKSPACE_ID.
+  - name: environment
+    description: QA Wolf environment name or alias. Overrides QAWOLF_ENVIRONMENT. Defaults to a per-PR ephemeral environment on deploy previews, or Netlify's CONTEXT otherwise.
+  - name: ephemeralEnvironment
+    description: Set to true when environment names an ephemeral environment that QA Wolf should create for this deployment.
+  - name: baseEnvironment
+    description: Name or alias of the environment a newly created ephemeral environment copies from.
+  - name: deploymentUrl
+    description: Deployment URL to test. Defaults to DEPLOY_PRIME_URL, falling back to DEPLOY_URL.
+  - name: service
+    description: Service name when multiple applications deploy into one QA Wolf environment.
+  - name: deploymentId
+    description: Custom deployment identifier. Defaults to netlify_<DEPLOY_ID>.
+  - name: environmentVariables
+    description: Key-value map (or JSON object string) of environment variable overrides for QA Wolf runs.
+  - name: contexts
+    description: List of Netlify deploy contexts in which to report deployments (for example, ["production", "deploy-preview"]). Runs on all contexts when omitted.
+  - name: waitForVerdict
+    description: Wait for QA Wolf's test verdict after reporting the deployment.
+    default: false
+  - name: timeout
+    description: Maximum time to wait when waitForVerdict is true (for example, "15m", "30m", "1h").
+    default: 15m
+  - name: onNotTested
+    description: When waitForVerdict is true and no loop tested the deployment ("fail" or "pass").
+    default: fail
+  - name: onSuperseded
+    description: When waitForVerdict is true and a newer deployment replaced the run ("fail" or "pass").
+    default: fail
+  - name: onNeedsReview
+    description: When waitForVerdict is true and failures await human review ("fail" or "wait").
+    default: fail
+  - name: baseUrl
+    description: QA Wolf API base URL. Overrides QAWOLF_BASE_URL.
+    default: https://app.qawolf.com
+  - name: skip
+    description: Skip reporting the deployment when true. Also controlled by QAWOLF_SKIP.
+    default: false

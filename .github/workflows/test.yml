@@ -1,18 +1,70 @@
-name: Tests
+name: CI
 
-# Run this workflow every time a new commit pushed to your repository
-on: push
+on:
+  push:
+    branches: [main]
+  pull_request:
 
 jobs:
-  test:
+  check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
-      - name: Run tests
-        run: npm run test
+      - name: Typecheck, lint, test, and build
+        run: npm run check
+
+      - name: Upload built bundle for runtime smoke tests
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-bundle
+          path: dist/index.js
+          retention-days: 1
+
+  runtime-smoke:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        node-version: ["20", "22", "24"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-bundle
+          path: dist
+
+      - name: Verify bundled plugin loads and skips cleanly on Node ${{ matrix.node-version }}
+        run: |
+          node --input-type=module -e '
+            const { onSuccess } = await import("./dist/index.js");
+            let shown;
+            await onSuccess({
+              inputs: { skip: true },
+              utils: {
+                build: { failPlugin(msg) { throw new Error(msg); } },
+                status: { show(s) { shown = s; } },
+              },
+            });
+            if (!shown || shown.summary !== "Skipped") {
+              throw new Error(`Unexpected status: ${JSON.stringify(shown)}`);
+            }
+            console.log("Smoke test passed on", process.version);
+          '
