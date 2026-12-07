@@ -1,63 +1,24 @@
 # Contributions
 
-🎉 Thanks for considering contributing to this project! 🎉
+Thanks for contributing to the QA Wolf Netlify Extension!
 
-These guidelines will help you send a pull request.
+Everyone is welcome regardless of personal background. We enforce a [Code of Conduct](CODE_OF_CONDUCT.md) to promote a positive and inclusive environment.
 
-If you're submitting an issue instead, please skip this document.
+## Development
 
-If your pull request is related to a typo or the documentation being unclear,
-please click on the relevant page's `Edit` button (pencil icon) and directly
-suggest a correction instead.
-
-This project was made with ❤️. The simplest way to give back is by starring and
-sharing it online.
-
-Everyone is welcome regardless of personal background. We enforce a
-[Code of conduct](CODE_OF_CONDUCT.md) in order to promote a positive and
-inclusive environment.
-
-# Development process
-
-First fork and clone the repository. If you're not sure how to do this, please
-watch
-[these videos](https://egghead.io/courses/how-to-contribute-to-an-open-source-project-on-github).
-
-Run:
+Requirements: Node.js 24 (matching `@qawolf/ci-sdk`).
 
 ```bash
 npm install
+npm run check
 ```
 
-Make sure everything is correctly setup with:
+Available scripts in `package.json`:
 
-```bash
-npm test
-```
-
-# Development tasks
-
-The following development tasks are available. Please check the
-[`package.json`](/package.json) `scripts` property for more information.
-
-```bash
-npm run build
-```
-
-Runs a Netlify Build locally with the current plugin. This can be used for
-debugging and manual tests.
-
-The local Build configuration file is [`netlify.toml`](/netlify.toml) and can be
-modified.
-
-```bash
-npm run lint
-```
-
-Lints and prettifies source files.
-
-```bash
-npm run release
-```
-
-Publishes this plugin to `npm`.
+- `npm run dev` — start the local Netlify Extension UI & tRPC dev server (`netlify-extension dev`)
+- `npm run typecheck` — typecheck both backend (`tsconfig.backend.json`) and React UI (`tsconfig.ui.json`)
+- `npm run lint` — run `oxlint --type-aware` and `oxfmt --check .`
+- `npm run lint:fix` — auto-format and auto-fix lint issues
+- `npm test` — run Vitest unit tests
+- `npm run build` — build buildtime handlers, Edge Functions, tRPC functions, and Vite Extension UI (`netlify-extension build`)
+- `npm run check` — run all of the above

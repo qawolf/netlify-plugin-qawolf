@@ -1,18 +1,36 @@
-name: Tests
+name: CI
 
-# Run this workflow every time a new commit pushed to your repository
-on: push
+on:
+  push:
+    branches: [main]
+  pull_request:
 
 jobs:
-  test:
+  check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
-      - name: Run tests
-        run: npm run test
+      - name: Typecheck, lint, test, and build Netlify Extension
+        run: npm run check
+
+      - name: Verify generated extension manifest
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const manifest = JSON.parse(fs.readFileSync(".ntli/site/static/manifest.json", "utf8"));
+            if (!manifest.hasBuildEventHandler || !manifest.hasIntegrationUI) {
+              throw new Error(`Invalid extension manifest: ${JSON.stringify(manifest)}`);
+            }
+            console.log("Verified extension manifest:", manifest);
+          '

@@ -1,0 +1,9 @@
+config:
+  slug: qawolf
+  name: QA Wolf
+  description: Report Netlify deployments to QA Wolf, power Smart Smoke Suites, and view test status directly inside Netlify.
+  ui:
+    surfaces:
+      - extension-team-configuration
+      - extension-site-build-and-deploy-configuration
+      - extension-site-deploy
