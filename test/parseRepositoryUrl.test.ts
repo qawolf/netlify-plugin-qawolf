@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildCommitUrl,
   parseRepositoryUrl,
-} from "../src/parseRepositoryUrl.js";
+} from "../src/build/parseRepositoryUrl.js";
 
 describe("parseRepositoryUrl", () => {
   it("parses HTTPS URLs with and without .git", () => {

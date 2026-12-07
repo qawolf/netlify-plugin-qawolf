@@ -1,142 +1,66 @@
-# netlify-plugin-qawolf
+# QA Wolf Netlify Extension
 
-A Netlify Build plugin that reports successful Netlify deployments to [QA Wolf](https://www.qawolf.com/) so your QA Wolf [loops](https://docs.qawolf.com/loops/overview) can automatically run end-to-end tests against live deploys — and optionally waits for QA Wolf's test verdict.
+The official [Netlify Extension](https://developers.netlify.com/sdk/get-started/introduction/) for [QA Wolf](https://www.qawolf.com/), built on `@netlify/sdk` v5 and `@qawolf/ci-sdk` v3.
 
-## Requirements
+No legacy `manifest.yml` Build Plugin boilerplate — install once on your Netlify team, configure QA Wolf natively inside the Netlify Dashboard, and automatically test every Netlify deploy with QA Wolf loops and Smart Smoke Suites.
 
-- A QA Wolf API key (`QAWOLF_API_KEY`), created in **Workspace Settings → API Keys**
-- Your QA Wolf Workspace ID (`QAWOLF_WORKSPACE_ID`), shown on the same page
-- Node.js 20 or later in your Netlify build environment
-- A QA Wolf [loop](https://docs.qawolf.com/loops/overview) configured to run on deployments
+## Features
 
-## Quick start
+- **Native Netlify Dashboard UI (`@netlify/sdk/ui/react`)**:
+  - **Team Configuration**: Connect your QA Wolf API key once (masked on read), click **Test connection** (`/api/v0/identity`) to auto-detect your Workspace ID (or pick from organization workspaces).
+  - **Site Build & Deploy Configuration**: Enable/disable QA Wolf per site (`QAWOLF_EXTENSION_ENABLED`), select target QA Wolf environments and Deploy Preview base environments from **live QA Wolf dropdowns** (`environment.find`), and view active QA Wolf loops (`loop.find`).
+  - **Site Deploys**: View recent QA Wolf deployments (`deployment.find`), run counts, statuses, and direct links to QA Wolf runs inside Netlify.
+- **Full Deploy Lifecycle Build Event Handlers**:
+  - `onPreBuild` reports `status: "pending"` (opt-in, enabled by default)
+  - `onSuccess` reports `status: "success"` once the deploy is live
+  - `onError` reports `status: "failure"` if the Netlify build fails
+- **Smart Smoke Suites (`changes` collection)**: Collects commits and changed file paths via `@qawolf/ci-sdk` `deployment.collectDeployChanges` (falling back to Netlify's `CACHED_COMMIT_REF` on first deploy) with automatic secret redaction.
+- **Zero-config Deploy Previews & Branch Deploys**:
+  - Deploy Previews automatically create per-PR ephemeral environments (`{owner}-{repo}-pr-{REVIEW_ID}`, `ephemeral: true`, with `pullRequestNumber` + `repository` metadata).
+  - Branch Deploys map to the git branch name (e.g. `staging`) by default, or Netlify's `CONTEXT` if preferred.
+- **Immutable Deploy URLs**: Choose between `DEPLOY_PRIME_URL` (canonical context URL) or `DEPLOY_URL` (immutable per-build URL that never shifts mid-test when a newer commit lands).
+- **Monorepo & Secret Forwarding**:
+  - Optional `autoService` (derives `service` from `PACKAGE_PATH` / `SITE_NAME`) and `watchPaths` filtering via `utils.git.fileMatch`.
+  - Automatically forwards `QAWOLF_ENV_*` Netlify environment variables (stripping the prefix) as QA Wolf run environment overrides without exposing secrets in config files.
+- **Protected Preview Preflight & Optional Bypass Edge Function**:
+  - Warns loudly if the deploy URL responds with HTTP `401`/`403` before reporting.
+  - Optionally injects a standalone Netlify Edge Function (`src/edge-functions/preview-bypass.ts`) verifying `QAWOLF_PREVIEW_BYPASS_SECRET` in constant time.
+- **Opt-in Verdict Gating**: Defaults to fire-and-forget (`waitForVerdict: false`) so Netlify build minutes aren't consumed; enable `waitForVerdict` with live `onProgress` stage streaming, `timeout`, `onNotTested`, `onSuperseded`, and `onNeedsReview`.
 
-### 1. Add environment variables in Netlify
+## Architecture
 
-In **Site configuration → Environment variables**, add:
-
-- `QAWOLF_API_KEY` — your QA Wolf API key (mark as secret)
-- `QAWOLF_WORKSPACE_ID` — your QA Wolf workspace ID
-
-### 2. Install the plugin
-
-Add `netlify-plugin-qawolf` as a devDependency:
-
-```bash
-npm install --save-dev netlify-plugin-qawolf
 ```
-
-And enable it in your `netlify.toml`:
-
-```toml
-[[plugins]]
-package = "netlify-plugin-qawolf"
+extension.yaml                     # Extension manifest + UI surfaces
+details.md                         # Netlify Extensions Marketplace listing
+netlify.toml                       # Extension host site build & function config
+src/
+  index.ts                         # NetlifyExtension (onPreBuild, onSuccess, onError, addEdgeFunctions)
+  schema/                          # Shared Zod v4 TeamConfig & SiteConfig schemas
+  build/                           # Config resolution, Smart Smoke changes, preflight, verdict wait
+  edge-functions/preview-bypass.ts # Standalone optional preview-bypass Edge Function
+  server/                          # QA Wolf public v1 API client + tRPC router
+  endpoints/trpc.ts                # Netlify Function tRPC entrypoint (/api/trpc)
+  ui/                              # Vite + React + Netlify SDK UI surfaces
 ```
-
-When a Netlify deploy succeeds (`onSuccess`), the plugin reports the live deployment URL, commit metadata, and environment to QA Wolf via `@qawolf/ci-sdk` (`deployment.reportStatus`).
-
-## Deploy Previews & ephemeral environments
-
-On Netlify Deploy Previews (`CONTEXT=deploy-preview` with a pull/merge request `REVIEW_ID`), when you omit the `environment` input, the plugin automatically reports into a per-pull-request ephemeral QA Wolf environment:
-
-- Environment name: `{owner}-{repo}-pr-{REVIEW_ID}` (matching QA Wolf's pull request environment convention; falls back to `{SITE_NAME}-pr-{REVIEW_ID}` if `REPOSITORY_URL` is absent)
-- `ephemeral: true` so QA Wolf tears down the environment when the pull request closes
-- `pullRequestNumber` and `repository` metadata so QA Wolf links the deploy to the pull request when your code host integration is connected
-
-To choose which QA Wolf environment new preview environments copy from, pass `baseEnvironment`:
-
-```toml
-[[plugins]]
-package = "netlify-plugin-qawolf"
-
-  [plugins.inputs]
-  baseEnvironment = "staging"
-```
-
-## Context-specific configuration
-
-Use Netlify's context blocks in `netlify.toml` (or the `contexts` input) to control which deploys report to QA Wolf and which QA Wolf environment they target:
-
-```toml
-[[plugins]]
-package = "netlify-plugin-qawolf"
-
-  [plugins.inputs]
-  contexts = ["production", "deploy-preview"]
-  baseEnvironment = "production"
-
-[context.branch-deploy.plugins.inputs]
-environment = "staging"
-```
-
-## Waiting for QA Wolf's verdict (optional)
-
-By default, the plugin reports the deployment and finishes immediately (`waitForVerdict = false`). Because Netlify's `onSuccess` hook runs after the site is already live, waiting cannot roll back a deploy and counts toward your Netlify build timeout.
-
-If you want the Netlify deploy log and plugin status to wait for QA Wolf's test verdict, set `waitForVerdict = true`:
-
-```toml
-[[plugins]]
-package = "netlify-plugin-qawolf"
-
-  [plugins.inputs]
-  waitForVerdict = true
-  timeout = "15m"
-  onNotTested = "fail"
-  onSuperseded = "fail"
-  onNeedsReview = "fail"
-```
-
-Set `timeout` below your Netlify site's build timeout so the plugin finishes cleanly with run links instead of being terminated by Netlify.
-
-## Configuration reference
-
-### Environment variables
-
-| Variable              | Required | Description                                                                                                       |
-| --------------------- | -------- | ----------------------------------------------------------------------------------------------------------------- |
-| `QAWOLF_API_KEY`      | Yes      | QA Wolf API key (workspace, organization, or user key).                                                           |
-| `QAWOLF_WORKSPACE_ID` | Yes\*    | QA Wolf workspace ID. Optional if `workspaceId` plugin input is set.                                              |
-| `QAWOLF_ENVIRONMENT`  | No       | Default QA Wolf environment name or alias (overridden by `environment` input).                                    |
-| `QAWOLF_BASE_URL`     | No       | QA Wolf API base URL (defaults to `https://app.qawolf.com`; legacy `QAWOLF_URL` is also supported as a fallback). |
-| `QAWOLF_SKIP`         | No       | Set to `true`, `1`, or `t` to skip reporting the deployment.                                                      |
-
-### Plugin inputs
-
-| Input                  | Type                 | Default                                                                  | Description                                                                                                                                       |
-| ---------------------- | -------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `workspaceId`          | `string`             | `QAWOLF_WORKSPACE_ID`                                                    | QA Wolf workspace ID.                                                                                                                             |
-| `environment`          | `string`             | Auto-derived                                                             | QA Wolf environment name or alias. Defaults to `{owner}-{repo}-pr-{REVIEW_ID}` (ephemeral) on `deploy-preview`, or Netlify's `CONTEXT` otherwise. |
-| `ephemeralEnvironment` | `boolean`            | `true` on `deploy-preview` (when `environment` is omitted), else `false` | Create an ephemeral QA Wolf environment when `environment` does not match an existing one.                                                        |
-| `baseEnvironment`      | `string`             | —                                                                        | Environment name or alias a newly created ephemeral environment copies from. Valid only for ephemeral environments.                               |
-| `deploymentUrl`        | `string`             | `DEPLOY_PRIME_URL` / `DEPLOY_URL`                                        | Deployment URL to test.                                                                                                                           |
-| `service`              | `string`             | —                                                                        | Service name when multiple applications deploy into one QA Wolf environment (matched by a loop's `servicePattern`).                               |
-| `deploymentId`         | `string`             | `netlify_<DEPLOY_ID>`                                                    | Custom `providerDeploymentId`.                                                                                                                    |
-| `environmentVariables` | `object \| string`   | —                                                                        | Flat key-value map (or JSON object string) of environment variable overrides for QA Wolf runs.                                                    |
-| `contexts`             | `string[] \| string` | All contexts                                                             | Netlify deploy contexts in which to report deployments (e.g. `["production", "deploy-preview"]`).                                                 |
-| `waitForVerdict`       | `boolean`            | `false`                                                                  | Wait for QA Wolf's test verdict after reporting the deployment.                                                                                   |
-| `timeout`              | `string`             | `"15m"`                                                                  | Maximum wait duration when `waitForVerdict` is `true` (e.g. `"15m"`, `"30m"`, `"1h"`, `"900s"`).                                                  |
-| `onNotTested`          | `"fail" \| "pass"`   | `"fail"`                                                                 | Verdict policy when no loop matched or started a run.                                                                                             |
-| `onSuperseded`         | `"fail" \| "pass"`   | `"fail"`                                                                 | Verdict policy when a newer deployment replaced the run.                                                                                          |
-| `onNeedsReview`        | `"fail" \| "wait"`   | `"fail"`                                                                 | Verdict policy when failures await human review on the run page.                                                                                  |
-| `baseUrl`              | `string`             | `"https://app.qawolf.com"`                                               | QA Wolf API base URL.                                                                                                                             |
-| `skip`                 | `boolean`            | `false`                                                                  | Skip reporting the deployment when `true`.                                                                                                        |
-
-## Upgrading from v1 (`1.x`)
-
-`v2.0.0` migrates from legacy QA Wolf v1 suite endpoints (`/api/netlify/suites`) to the current QA Wolf public deployment API (`deployment.reportStatus` and `deployment.waitForVerdict` via `@qawolf/ci-sdk`):
-
-1. **Add `QAWOLF_WORKSPACE_ID`** (or the `workspaceId` input) alongside `QAWOLF_API_KEY`.
-2. **Create a QA Wolf loop** targeting your environments (reporting a deployment evaluates your workspace's loops).
-3. **Opt in to `waitForVerdict = true`** if you previously relied on `v1` blocking the Netlify plugin until runs finished.
-4. **Update Node.js** in Netlify to Node 20 or later.
 
 ## Development
 
+Requirements: Node.js 22.12+ (recommended Node 24).
+
 ```bash
 npm install
-npm run check   # typecheck, lint, unit + @netlify/build integration tests, bundle build
+npm run check   # typecheck (backend + UI), oxlint + oxfmt, Vitest suite, netlify-extension build
+npm run dev     # run local Netlify Extension UI & functions dev server on port 8989
 ```
+
+## Deploying & Publishing to Netlify Extensions
+
+1. Deploy this repository to a Netlify host site (`netlify deploy --prod` or connect via Git in Netlify — `netlify.toml` runs `netlify-extension build` and publishes `.ntli/site/static` + `src/endpoints`).
+2. Register the extension under slug `qawolf` in the Netlify Partner / Extensions portal pointing to the host site URL.
+
+## Upgrading from v1 (`1.x` legacy Build Plugin)
+
+`v2.0.0` replaces the deprecated `manifest.yml` Build Plugin and legacy QA Wolf v1 `/api/netlify/suites` endpoints with an official `@netlify/sdk` v5 Netlify Extension backed by QA Wolf's public v1 API (`deployment.reportStatus`, `deployment.waitForVerdict`, `environment.find`, `loop.find`, `deployment.find`).
 
 ## Support
 

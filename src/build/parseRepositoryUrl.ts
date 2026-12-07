@@ -3,7 +3,6 @@ export type ParsedRepository = {
   repository: string;
 };
 
-// Matches SCP-like git URLs such as `git@github.com:owner/repo.git`.
 const scpUrlPattern = /^[^@/\s]+@([^@/:\s]+):(.+)$/u;
 
 function normalizeRepoPath(rawPath: string): string | undefined {

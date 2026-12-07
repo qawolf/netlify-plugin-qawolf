@@ -1,6 +1,7 @@
 import type {
   DeploymentVerdict,
   VerdictRun,
+  VerdictStage,
   WaitForVerdictParams,
 } from "@qawolf/ci-sdk";
 
@@ -80,7 +81,7 @@ export function describeVerdict(verdict: DeploymentVerdict): string {
     case "failed":
       return `QA Wolf found ${plural(verdict.blockingBugCount, "blocking bug")}.`;
     case "invalid-response-body":
-      return "QA Wolf answered with a body this plugin does not understand. Update netlify-plugin-qawolf.";
+      return "QA Wolf answered with a body this extension does not understand. Update the QA Wolf extension.";
     case "needs-review":
       return "The run's failures wait for someone to answer on the run page, so QA Wolf has no verdict yet.";
     case "network-error":
@@ -112,11 +113,51 @@ export function describeVerdict(verdict: DeploymentVerdict): string {
   }
 }
 
+export function describeProgressStage(stage: VerdictStage): string {
+  switch (stage.stage) {
+    case "waiting-for-evaluation":
+      return "Waiting for QA Wolf loops to evaluate this deployment...";
+    case "waiting-for-run":
+      return `QA Wolf matched ${plural(stage.matchedTriggerCount, "loop")}; waiting for runs to start...`;
+    case "waiting-for-verdict": {
+      const links = stage.runs.map((run) => run.runUrl).join(", ");
+      return `Tracking ${plural(stage.runs.length, "QA Wolf run")}${links ? `: ${links}` : ""}`;
+    }
+    default:
+      return "Waiting for QA Wolf verdict...";
+  }
+}
+
 export function runsToShow(
   verdict: DeploymentVerdict,
   knownRuns: VerdictRun[],
 ): VerdictRun[] {
   return "runs" in verdict ? verdict.runs : knownRuns;
+}
+
+export function formatVerdictDetails({
+  deploymentUrl,
+  knownRuns,
+  verdict,
+}: {
+  deploymentUrl: string;
+  knownRuns: VerdictRun[];
+  verdict: DeploymentVerdict;
+}): string {
+  const lines: string[] = [];
+  const runs = runsToShow(verdict, knownRuns);
+  for (const run of runs) {
+    lines.push(`${run.triggerName}: ${run.status} — ${run.runUrl}`);
+  }
+  if (verdict.outcome === "not-tested" && verdict.triggers.length > 0) {
+    for (const trigger of verdict.triggers) {
+      lines.push(`${trigger.triggerName}: ${trigger.message}`);
+    }
+  }
+  if (lines.length === 0) {
+    lines.push(deploymentUrl);
+  }
+  return lines.join("\n");
 }
 
 export function describeVerdictFailure({
@@ -178,6 +219,7 @@ export async function waitForSettledVerdict(
       deploymentId,
       onProgress(stage) {
         if (stage.stage === "waiting-for-verdict") rememberRuns(stage.runs);
+        deps.info(describeProgressStage(stage));
       },
       signal,
       timeout: Math.max(0, deadlineAt - deps.clock.now()),

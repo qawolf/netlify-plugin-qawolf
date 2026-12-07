@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatDuration, parseDuration } from "../src/parseDuration.js";
+import { formatDuration, parseDuration } from "../src/build/parseDuration.js";
 
 describe("parseDuration", () => {
   it("parses valid h/m/s durations", () => {

@@ -1,5 +1,8 @@
 import type { ReportDeploymentParams } from "@qawolf/ci-sdk";
 
+import type { ChangesModeSchema } from "../schema/siteConfig.js";
+import type { z } from "zod";
+
 export type NetlifyGitCommit = {
   author?: {
     date?: string;
@@ -15,40 +18,26 @@ export type NetlifyGitCommit = {
   sha?: string;
 };
 
-export type NetlifyPluginUtils = {
+export type NetlifyGitFileMatchResult = {
+  created: string[];
+  deleted: string[];
+  edited: string[];
+  modified: string[];
+};
+
+export type NetlifyGitUtils = {
+  commits?: NetlifyGitCommit[];
+  fileMatch?: (...patterns: string[]) => NetlifyGitFileMatchResult;
+};
+
+export type NetlifyBuildUtils = {
   build: {
     failPlugin: (message: string, options?: { error?: Error }) => void;
   };
-  git?: {
-    commits?: NetlifyGitCommit[];
-  };
+  git?: NetlifyGitUtils;
   status: {
     show: (options: { summary: string; text?: string; title?: string }) => void;
   };
-};
-
-export type NetlifyPluginInputs = {
-  baseEnvironment?: unknown;
-  baseUrl?: unknown;
-  contexts?: unknown;
-  deploymentId?: unknown;
-  deploymentUrl?: unknown;
-  environment?: unknown;
-  environmentVariables?: unknown;
-  ephemeralEnvironment?: unknown;
-  onNeedsReview?: unknown;
-  onNotTested?: unknown;
-  onSuperseded?: unknown;
-  service?: unknown;
-  skip?: unknown;
-  timeout?: unknown;
-  waitForVerdict?: unknown;
-  workspaceId?: unknown;
-};
-
-export type NetlifyOnSuccessArgs = {
-  inputs?: NetlifyPluginInputs;
-  utils: NetlifyPluginUtils;
 };
 
 export type EnvRecord = Record<string, string | undefined>;
@@ -64,15 +53,19 @@ export type VerdictWaitOptions = {
   timeoutMs: number;
 };
 
-export type ResolvedPluginConfig = {
+export type ResolvedBuildConfig = {
   apiKey: string;
   baseUrl: string;
+  changes: z.infer<typeof ChangesModeSchema>;
+  checkUrlReachability: boolean;
   environmentLabel: string;
   report: ReportDeploymentParams;
+  reportBuildLifecycle: boolean;
   waitForVerdict: VerdictWaitOptions | undefined;
+  watchPaths: string[];
 };
 
-export type ResolveConfigResult =
+export type ResolveBuildConfigResult =
   | { kind: "skip"; reason: string }
   | { kind: "error"; message: string }
-  | { config: ResolvedPluginConfig; kind: "run" };
+  | { config: ResolvedBuildConfig; kind: "run" };
